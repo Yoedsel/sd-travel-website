@@ -1,26 +1,80 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+/* ---------------------------------------------------------------------------
+   SD Travels design tokens — "Boutique Bhutan Luxury"
+   Usage: bg-navy, text-orange, border-line, font-display, font-sans …
+--------------------------------------------------------------------------- */
+@theme {
+  --color-navy: #111c45;
+  --color-navy-light: #223470;
+  --color-orange: #f1592a;
+  --color-orange-dark: #c2441b;
+  --color-ivory: #faf6ee;
+  --color-ink: #16203a;
+  --color-muted: #4a5675;
+  --color-line: #e4dccb;
+
+  --font-display: "Fraunces Variable", Georgia, "Times New Roman", serif;
+  --font-sans: "Figtree Variable", system-ui, -apple-system, "Segoe UI", sans-serif;
+
+  --radius-card: 1.25rem;
+  --shadow-soft: 0 10px 40px -12px rgb(17 28 69 / 0.18);
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    @apply bg-ivory font-sans text-ink antialiased;
+  }
+  h1, h2, h3, h4 {
+    @apply font-display text-navy;
+    font-optical-sizing: auto;
+    letter-spacing: -0.01em;
+  }
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-orange;
+  }
+  ::selection {
+    @apply bg-orange text-white;
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+@layer components {
+  .container-page {
+    @apply mx-auto w-full max-w-7xl px-5 sm:px-8;
+  }
+  .eyebrow {
+    @apply text-xs font-semibold tracking-[0.22em] text-orange uppercase;
+  }
+  /* Form controls shared by public site and CMS */
+  .field-label {
+    @apply mb-1.5 block text-sm font-medium text-ink;
+  }
+  .field-input {
+    @apply w-full rounded-xl border border-line bg-white px-4 py-3 text-sm text-ink transition
+      placeholder:text-muted/60 focus:border-navy-light focus:ring-2 focus:ring-navy-light/15 focus:outline-none
+      disabled:cursor-not-allowed disabled:opacity-60;
+  }
+  .field-error {
+    @apply mt-1 text-xs text-orange-dark;
+  }
+}
+
+/* Subtle Bhutanese-inspired textile pattern used for image placeholders and bands */
+.pattern-dzong {
+  background-color: var(--color-navy);
+  background-image:
+    radial-gradient(circle at 50% 50%, rgb(241 89 42 / 0.18) 0 2px, transparent 3px),
+    linear-gradient(45deg, rgb(255 255 255 / 0.05) 25%, transparent 25% 75%, rgb(255 255 255 / 0.05) 75%),
+    linear-gradient(-45deg, rgb(255 255 255 / 0.05) 25%, transparent 25% 75%, rgb(255 255 255 / 0.05) 75%);
+  background-size: 28px 28px, 28px 28px, 28px 28px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
 }

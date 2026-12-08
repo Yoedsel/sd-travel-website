@@ -1,0 +1,370 @@
+// =============================================================================
+// SD Travels Bhutan — database schema (MySQL 8 / MariaDB 10.6+)
+// Conventions:
+//   - Models are PascalCase in code, tables/columns are snake_case in MySQL.
+//   - Primary keys are UUID v4 strings stored as CHAR(36).
+//   - No pricing fields (tours are quotation-based).
+//   - Blog tables are intentionally NOT included in the initial migration.
+// =============================================================================
+
+generator client {
+  provider = "prisma-client"
+  output   = "../lib/generated/prisma"
+}
+
+datasource db {
+  provider = "mysql"
+}
+
+// -----------------------------------------------------------------------------
+// Enums
+// -----------------------------------------------------------------------------
+
+enum ContentStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+enum EnquiryStatus {
+  NEW
+  CONTACTED
+  IN_DISCUSSION
+  CONFIRMED
+  COMPLETED
+  CANCELLED
+}
+
+enum EnquirySource {
+  WEBSITE_FORM
+  WHATSAPP
+  EMAIL
+  PHONE
+  OTHER
+}
+
+enum GalleryEntityType {
+  TOUR
+  DESTINATION
+  EXPERIENCE
+  PAGE
+  GENERAL
+}
+
+// -----------------------------------------------------------------------------
+// Administration
+// -----------------------------------------------------------------------------
+
+model AdminUser {
+  id           String    @id @default(uuid()) @db.Char(36)
+  name         String    @db.VarChar(120)
+  email        String    @unique @db.VarChar(191)
+  passwordHash String    @map("password_hash") @db.VarChar(255)
+  isActive     Boolean   @default(true) @map("is_active")
+  lastLoginAt  DateTime? @map("last_login_at")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+
+  enquiryNotes   EnquiryNote[]
+  statusChanges  EnquiryStatusHistory[]
+
+  @@map("admin_users")
+}
+
+// -----------------------------------------------------------------------------
+// Tours and travel content
+// -----------------------------------------------------------------------------
+
+model TourCategory {
+  id          String   @id @default(uuid()) @db.Char(36)
+  name        String   @db.VarChar(120)
+  slug        String   @unique @db.VarChar(160)
+  description String?  @db.Text
+  image       String?  @db.VarChar(500)
+  sortOrder   Int      @default(0) @map("sort_order")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  tours Tour[]
+
+  @@map("tour_categories")
+}
+
+model Tour {
+  id               String        @id @default(uuid()) @db.Char(36)
+  categoryId       String?       @map("category_id") @db.Char(36)
+  title            String        @db.VarChar(200)
+  slug             String        @unique @db.VarChar(220)
+  shortDescription String        @map("short_description") @db.Text
+  description      String        @db.LongText
+  durationDays     Int           @map("duration_days")
+  durationNights   Int           @map("duration_nights")
+  /// string[]
+  highlights       Json
+  /// string[]
+  inclusions       Json
+  /// string[]
+  exclusions       Json
+  featuredImage    String?       @map("featured_image") @db.VarChar(500)
+  isFeatured       Boolean       @default(false) @map("is_featured")
+  sortOrder        Int           @default(0) @map("sort_order")
+  status           ContentStatus @default(DRAFT)
+  metaTitle        String?       @map("meta_title") @db.VarChar(200)
+  metaDescription  String?       @map("meta_description") @db.Text
+  publishedAt      DateTime?     @map("published_at")
+  createdAt        DateTime      @default(now()) @map("created_at")
+  updatedAt        DateTime      @updatedAt @map("updated_at")
+
+  category      TourCategory?      @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  destinations  TourDestination[]
+  experiences   TourExperience[]
+  itineraryDays TourItineraryDay[]
+  enquiries     Enquiry[]
+
+  @@index([status, isFeatured])
+  @@index([categoryId])
+  @@map("tours")
+}
+
+model Destination {
+  id               String        @id @default(uuid()) @db.Char(36)
+  name             String        @db.VarChar(160)
+  slug             String        @unique @db.VarChar(180)
+  shortDescription String        @map("short_description") @db.Text
+  description      String        @db.LongText
+  location         String?       @db.VarChar(200)
+  featuredImage    String?       @map("featured_image") @db.VarChar(500)
+  /// string[]
+  highlights       Json
+  sortOrder        Int           @default(0) @map("sort_order")
+  status           ContentStatus @default(DRAFT)
+  metaTitle        String?       @map("meta_title") @db.VarChar(200)
+  metaDescription  String?       @map("meta_description") @db.Text
+  createdAt        DateTime      @default(now()) @map("created_at")
+  updatedAt        DateTime      @updatedAt @map("updated_at")
+
+  tours TourDestination[]
+
+  @@index([status])
+  @@map("destinations")
+}
+
+model TourDestination {
+  tourId        String @map("tour_id") @db.Char(36)
+  destinationId String @map("destination_id") @db.Char(36)
+
+  tour        Tour        @relation(fields: [tourId], references: [id], onDelete: Cascade)
+  destination Destination @relation(fields: [destinationId], references: [id], onDelete: Cascade)
+
+  @@id([tourId, destinationId])
+  @@index([destinationId])
+  @@map("tour_destinations")
+}
+
+model TourItineraryDay {
+  id            String  @id @default(uuid()) @db.Char(36)
+  tourId        String  @map("tour_id") @db.Char(36)
+  dayNumber     Int     @map("day_number")
+  title         String  @db.VarChar(200)
+  description   String  @db.Text
+  accommodation String? @db.VarChar(200)
+  meals         String? @db.VarChar(120)
+
+  tour Tour @relation(fields: [tourId], references: [id], onDelete: Cascade)
+
+  @@unique([tourId, dayNumber])
+  @@map("tour_itinerary_days")
+}
+
+model Experience {
+  id               String        @id @default(uuid()) @db.Char(36)
+  name             String        @db.VarChar(160)
+  slug             String        @unique @db.VarChar(180)
+  shortDescription String        @map("short_description") @db.Text
+  description      String        @db.LongText
+  featuredImage    String?       @map("featured_image") @db.VarChar(500)
+  sortOrder        Int           @default(0) @map("sort_order")
+  status           ContentStatus @default(DRAFT)
+  metaTitle        String?       @map("meta_title") @db.VarChar(200)
+  metaDescription  String?       @map("meta_description") @db.Text
+  createdAt        DateTime      @default(now()) @map("created_at")
+  updatedAt        DateTime      @updatedAt @map("updated_at")
+
+  tours TourExperience[]
+
+  @@index([status])
+  @@map("experiences")
+}
+
+model TourExperience {
+  tourId       String @map("tour_id") @db.Char(36)
+  experienceId String @map("experience_id") @db.Char(36)
+
+  tour       Tour       @relation(fields: [tourId], references: [id], onDelete: Cascade)
+  experience Experience @relation(fields: [experienceId], references: [id], onDelete: Cascade)
+
+  @@id([tourId, experienceId])
+  @@index([experienceId])
+  @@map("tour_experiences")
+}
+
+/// Polymorphic image gallery: (entity_type, entity_id) points at a tour, destination, experience or page.
+model Gallery {
+  id         String            @id @default(uuid()) @db.Char(36)
+  title      String?           @db.VarChar(200)
+  imageUrl   String            @map("image_url") @db.VarChar(500)
+  altText    String            @map("alt_text") @db.VarChar(255)
+  entityType GalleryEntityType @map("entity_type")
+  entityId   String?           @map("entity_id") @db.Char(36)
+  sortOrder  Int               @default(0) @map("sort_order")
+  createdAt  DateTime          @default(now()) @map("created_at")
+
+  @@index([entityType, entityId, sortOrder])
+  @@map("galleries")
+}
+
+// -----------------------------------------------------------------------------
+// Website content
+// -----------------------------------------------------------------------------
+
+model Page {
+  id              String        @id @default(uuid()) @db.Char(36)
+  title           String        @db.VarChar(200)
+  slug            String        @unique @db.VarChar(180)
+  /// Rich text / Markdown body
+  content         String        @db.LongText
+  heroImage       String?       @map("hero_image") @db.VarChar(500)
+  status          ContentStatus @default(DRAFT)
+  metaTitle       String?       @map("meta_title") @db.VarChar(200)
+  metaDescription String?       @map("meta_description") @db.Text
+  createdAt       DateTime      @default(now()) @map("created_at")
+  updatedAt       DateTime      @updatedAt @map("updated_at")
+
+  @@map("pages")
+}
+
+model Testimonial {
+  id           String   @id @default(uuid()) @db.Char(36)
+  customerName String   @map("customer_name") @db.VarChar(160)
+  country      String?  @db.VarChar(100)
+  content      String   @db.Text
+  rating       Int      @default(5) @db.TinyInt
+  image        String?  @db.VarChar(500)
+  isFeatured   Boolean  @default(false) @map("is_featured")
+  isPublished  Boolean  @default(false) @map("is_published")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  @@index([isPublished, isFeatured])
+  @@map("testimonials")
+}
+
+model Faq {
+  id          String   @id @default(uuid()) @db.Char(36)
+  question    String   @db.VarChar(300)
+  answer      String   @db.Text
+  category    String?  @db.VarChar(80)
+  sortOrder   Int      @default(0) @map("sort_order")
+  isPublished Boolean  @default(true) @map("is_published")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@index([isPublished, sortOrder])
+  @@map("faqs")
+}
+
+/// Key/value settings. Only rows with is_public = true are exposed by GET /api/v1/settings.
+model SiteSetting {
+  id           String   @id @default(uuid()) @db.Char(36)
+  settingKey   String   @unique @map("setting_key") @db.VarChar(120)
+  settingValue String   @map("setting_value") @db.Text
+  isPublic     Boolean  @default(true) @map("is_public")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  @@map("site_settings")
+}
+
+// -----------------------------------------------------------------------------
+// Enquiries
+// -----------------------------------------------------------------------------
+
+model Enquiry {
+  id              String        @id @default(uuid()) @db.Char(36)
+  referenceNumber String        @unique @map("reference_number") @db.VarChar(32)
+  fullName        String        @map("full_name") @db.VarChar(160)
+  email           String        @db.VarChar(191)
+  phone           String?       @db.VarChar(40)
+  nationality     String?       @db.VarChar(100)
+  tourId          String?       @map("tour_id") @db.Char(36)
+  arrivalDate     DateTime?     @map("arrival_date") @db.Date
+  departureDate   DateTime?     @map("departure_date") @db.Date
+  adults          Int           @default(1)
+  children        Int           @default(0)
+  budget          String?       @db.VarChar(100)
+  message         String        @db.Text
+  status          EnquiryStatus @default(NEW)
+  source          EnquirySource @default(WEBSITE_FORM)
+  ipAddress       String?       @map("ip_address") @db.VarChar(64)
+  createdAt       DateTime      @default(now()) @map("created_at")
+  updatedAt       DateTime      @updatedAt @map("updated_at")
+
+  tour          Tour?                  @relation(fields: [tourId], references: [id], onDelete: SetNull)
+  notes         EnquiryNote[]
+  statusHistory EnquiryStatusHistory[]
+
+  @@index([status, createdAt])
+  @@index([email])
+  @@index([tourId])
+  @@map("enquiries")
+}
+
+model EnquiryNote {
+  id          String   @id @default(uuid()) @db.Char(36)
+  enquiryId   String   @map("enquiry_id") @db.Char(36)
+  adminUserId String?  @map("admin_user_id") @db.Char(36)
+  note        String   @db.Text
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  enquiry   Enquiry    @relation(fields: [enquiryId], references: [id], onDelete: Cascade)
+  adminUser AdminUser? @relation(fields: [adminUserId], references: [id], onDelete: SetNull)
+
+  @@index([enquiryId, createdAt])
+  @@map("enquiry_notes")
+}
+
+model EnquiryStatusHistory {
+  id          String         @id @default(uuid()) @db.Char(36)
+  enquiryId   String         @map("enquiry_id") @db.Char(36)
+  oldStatus   EnquiryStatus? @map("old_status")
+  newStatus   EnquiryStatus  @map("new_status")
+  adminUserId String?        @map("admin_user_id") @db.Char(36)
+  createdAt   DateTime       @default(now()) @map("created_at")
+
+  enquiry   Enquiry    @relation(fields: [enquiryId], references: [id], onDelete: Cascade)
+  adminUser AdminUser? @relation(fields: [adminUserId], references: [id], onDelete: SetNull)
+
+  @@index([enquiryId, createdAt])
+  @@map("enquiry_status_history")
+}
+
+// -----------------------------------------------------------------------------
+// Future integrations
+// -----------------------------------------------------------------------------
+
+/// Google Business Profile config. Review content is fetched live from Google, never stored.
+model GoogleBusinessProfile {
+  id           String   @id @default(uuid()) @db.Char(36)
+  businessName String   @map("business_name") @db.VarChar(200)
+  placeId      String   @unique @map("place_id") @db.VarChar(255)
+  reviewUrl    String?  @map("review_url") @db.VarChar(500)
+  isEnabled    Boolean  @default(false) @map("is_enabled")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  @@map("google_business_profiles")
+}
+
+// -----------------------------------------------------------------------------
+// FUTURE (not migrated yet): BlogPost, BlogCategory
+// Add them here in a dedicated migration when the blog phase starts.
+// -----------------------------------------------------------------------------
